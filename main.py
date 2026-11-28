@@ -2,6 +2,7 @@ import os
 import sys
 import json
 import glob
+import re
 import urllib.request
 from html.parser import HTMLParser
 from datetime import datetime, timedelta, timezone
@@ -134,16 +135,61 @@ def load_state():
         "history": []
     }
 
+# 🗂️ エンジニアの出力（### FILE: 形式）から実ファイルを書き出す工程
+FILE_BLOCK_RE = re.compile(
+    r"###\s*FILE:\s*(?P<path>[^\n\r]+)\s*\n```[a-zA-Z0-9_+\-]*\n(?P<code>.*?)```",
+    re.DOTALL,
+)
+
+def get_task_raw(result, index):
+    """CrewAIの結果から index 番目のタスクの生出力を安全に取り出す。"""
+    try:
+        outputs = getattr(result, "tasks_output", None)
+        if outputs and len(outputs) > index:
+            return getattr(outputs[index], "raw", "") or ""
+    except Exception:
+        pass
+    return ""
+
+def write_engineer_files(engineer_raw, app_dir, log_dir, date_str):
+    """エンジニア出力内の FILE ブロックを app_dir 配下に実ファイルとして書き出す。
+    1件も書けなかった場合は、生出力をログに残して成果の消失を防ぐ。"""
+    written = []
+    app_root = os.path.abspath(app_dir)
+    for rel_path, code in FILE_BLOCK_RE.findall(engineer_raw or ""):
+        rel_path = rel_path.strip().strip("`").strip()
+        norm = os.path.normpath(rel_path)
+        if os.path.isabs(norm) or norm == "." or norm.startswith(".." + os.sep) or norm == "..":
+            print(f"⚠️ 不正なパスのためスキップしました: {rel_path}")
+            continue
+        dest = os.path.join(app_root, norm)
+        if not os.path.abspath(dest).startswith(app_root):
+            print(f"⚠️ アプリフォルダ外への書き込みをブロックしました: {rel_path}")
+            continue
+        parent = os.path.dirname(dest)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(dest, "w", encoding="utf-8") as f:
+            f.write(code if code.endswith("\n") else code + "\n")
+        written.append(norm)
+        print(f"💾 ファイルを書き出しました: {dest}")
+    if not written:
+        raw_path = os.path.join(log_dir, f"{date_str}_engineer_raw.md")
+        with open(raw_path, "w", encoding="utf-8") as f:
+            f.write(engineer_raw or "（エンジニアの出力が空でした）")
+        print(f"⚠️ FILEブロックが検出できなかったため、生出力を保存しました: {raw_path}")
+    return written
+
 state = load_state()
 
 # 🔄 CrewAI環境用インポート
 try:
     from crewai import Agent, Crew, Process, Task, LLM
-    gemini_llm = LLM(model="gemini/gemini-2.5-flash", temperature=0.2)
+    gemini_llm = LLM(model="gemini/gemini-3.8-flash", temperature=0.2)
 except ImportError:
     from crewai import Agent, Crew, Process, Task
     from langchain_google_genai import ChatGoogleGenerativeAI
-    gemini_llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0.2)
+    gemini_llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0.2)
 
 # 💻 AI開発メンバー
 dev_pm = Agent(
@@ -188,8 +234,19 @@ task1 = Task(
 )
 
 task2 = Task(
-    description=f"PMの指示、および先述の仕様書・専門ナレッジの内容を基に、アプリに必要なDartコード等を正確に実装・修正してください。ファイルの書き出しや修正は必ず {APP_DIR} 内の適切な構造（lib/等）に対して行うこと。",
-    expected_output="実装または修正されたDart/JSONコード一式（Markdownのコードブロック形式）",
+    description=f"""PMの指示、および先述の仕様書・専門ナレッジの内容を基に、アプリに必要なDartコード等を正確に実装・修正してください。
+
+⚠️【出力形式：厳守】
+作成・修正するファイルごとに、以下の形式で出力してください。
+### FILE: lib/main.dart
+```dart
+（ファイルの全文。省略・要約は禁止）
+```
+- パスは {APP_DIR} からの相対パスで書くこと（例: lib/main.dart、lib/data/cards.json、pubspec.yaml）。
+- 既存ファイルの修正でも、差分ではなく「ファイル全文」を出力すること。
+- コードの前後の説明文は最小限にすること。システムがこの形式を機械的に読み取り、実際のファイルとして書き出します。
+""",
+    expected_output="### FILE: 見出し＋コードブロック形式で出力された、実装または修正されたファイル全文一式",
     agent=flutter_engineer
 )
 
@@ -225,9 +282,24 @@ try:
     with open(report_file, "w", encoding="utf-8") as f:
         f.write(str(result))
 
+    # 🗂️ エンジニア（2番目のタスク）の成果コードを実ファイルとして書き出す
+    engineer_raw = get_task_raw(result, 1)
+    written_files = write_engineer_files(engineer_raw, APP_DIR, LOG_DIR, current_date)
+    with open(report_file, "a", encoding="utf-8") as f:
+        f.write("\n\n## 🗂️ 本日書き出したファイル\n")
+        if written_files:
+            for p in written_files:
+                f.write(f"- {p}\n")
+        else:
+            f.write("- （FILE形式で書き出せたファイルはありません。生出力は engineer_raw ログを参照）\n")
+
     # ステートを更新して保存
     state["status"] = "CODING_PHASE"
     state["current_phase"] = "仕様書に基づく機能の順次実装フェーズ"
+    state.setdefault("history", []).append({"date": current_date, "written_files": written_files})
+    for p in written_files:
+        if p not in state.setdefault("completed_features", []):
+            state["completed_features"].append(p)
     
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=4)
