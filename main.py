@@ -3,6 +3,7 @@ import sys
 import json
 import glob
 import re
+import time
 import urllib.request
 from html.parser import HTMLParser
 from datetime import datetime, timedelta, timezone
@@ -181,47 +182,59 @@ def write_engineer_files(engineer_raw, app_dir, log_dir, date_str):
     return written
 
 state = load_state()
+# 🔄 モデル設定（2026-12-03 修正: 主モデルが混雑=503などで失敗したら予備モデルへ自動切替）
+PRIMARY_MODEL = "gemini-3.8-flash"
+FALLBACK_MODEL = "gemini-3.6-flash"
 
-# 🔄 CrewAI環境用インポート
 try:
     from crewai import Agent, Crew, Process, Task, LLM
-    gemini_llm = LLM(model="gemini/gemini-3.8-flash", temperature=0.2)
+    _USE_CREWAI_LLM = True
 except ImportError:
     from crewai import Agent, Crew, Process, Task
     from langchain_google_genai import ChatGoogleGenerativeAI
-    gemini_llm = ChatGoogleGenerativeAI(model="gemini-3.8-flash", temperature=0.2)
+    _USE_CREWAI_LLM = False
 
-# 💻 AI開発メンバー
-dev_pm = Agent(
-    role="アプリ開発総括 PM 兼 COO",
-    goal=f"支給された仕様書・Webから取得した専門過去問ナレッジと既存コードを紐解き、{proj_config['project_title']} をストア申請に向けて着実に完成させる",
-    backstory="プロジェクト全体の進捗を管理する敏腕マネージャー。無駄な推論ステップは省略し、結論を最短で出すリアリスト。エンジニアに本日の明確な1タスクを切り出すプロ。",
-    verbose=True,
-    llm=gemini_llm,
-    max_rpm=3,
-)
 
-flutter_engineer = Agent(
-    role="シニア Flutter/Dart 開発エンジニア",
-    goal=f"PMの指示に基づき、{proj_config['project_title']} のソースコードや設定ファイルを拡張・修正・新規作成する",
-    backstory="FlutterとDart言語の申し子。指示された専門ナレッジのエビデンスやロジックを、バグのないクリーンなコードとして完全に実装する技術者。",
-    verbose=True,
-    llm=gemini_llm,
-    max_rpm=3,
-)
+def make_llm(model_name):
+    if _USE_CREWAI_LLM:
+        return LLM(model=f"gemini/{model_name}", temperature=0.2)
+    return ChatGoogleGenerativeAI(model=model_name, temperature=0.2)
 
-store_qa_specialist = Agent(
-    role="ストア申請 兼 QA（品質保証）責任者",
-    goal="書かれたコードが仕様書および専門知識の要件を満たしているか、また将来的なストア審査を突破できる構成かを検証する",
-    backstory="数々のアプリをストアに一発合格させてきた品質の鬼。専門用語ロジックの間違いや、不要な外部URLが含まれていないかを厳しくテストし、成果物を最終承認する砦。",
-    verbose=True,
-    llm=gemini_llm,
-    max_rpm=3,
-)
 
-# 🚀 タスクの定義
-task1 = Task(
-    description=f"""
+def build_crew(model_name):
+    gemini_llm = make_llm(model_name)
+
+    # 💻 AI開発メンバー
+    dev_pm = Agent(
+        role="アプリ開発総括 PM 兼 COO",
+        goal=f"支給された仕様書・Webから取得した専門過去問ナレッジと既存コードを紐解き、{proj_config['project_title']} をストア申請に向けて着実に完成させる",
+        backstory="プロジェクト全体の進捗を管理する敏腕マネージャー。無駄な推論ステップは省略し、結論を最短で出すリアリスト。エンジニアに本日の明確な1タスクを切り出すプロ。",
+        verbose=True,
+        llm=gemini_llm,
+        max_rpm=3,
+    )
+
+    flutter_engineer = Agent(
+        role="シニア Flutter/Dart 開発エンジニア",
+        goal=f"PMの指示に基づき、{proj_config['project_title']} のソースコードや設定ファイルを拡張・修正・新規作成する",
+        backstory="FlutterとDart言語の申し子。指示された専門ナレッジのエビデンスやロジックを、バグのないクリーンなコードとして完全に実装する技術者。",
+        verbose=True,
+        llm=gemini_llm,
+        max_rpm=3,
+    )
+
+    store_qa_specialist = Agent(
+        role="ストア申請 兼 QA（品質保証）責任者",
+        goal="書かれたコードが仕様書および専門知識の要件を満たしているか、また将来的なストア審査を突破できる構成かを検証する",
+        backstory="数々のアプリをストアに一発合格させてきた品質の鬼。専門用語ロジックの間違いや、不要な外部URLが含まれていないかを厳しくテストし、成果物を最終承認する砦。",
+        verbose=True,
+        llm=gemini_llm,
+        max_rpm=3,
+    )
+
+    # 🚀 タスクの定義
+    task1 = Task(
+        description=f"""
 【最重要：開発対象アプリ】: {proj_config['project_title']}
 【ソースコードおよび関連ファイル配置エリア】: {APP_DIR} 内のすべて
 【ハイブリッド・ナレッジベース（外部Webの地質調査過去問解説を含む）】:\n{shared_knowledge_base}
@@ -229,12 +242,12 @@ task1 = Task(
 現在の開発ステート（{state['current_phase']}）および上記フォルダ内の既存コードを確認してください。
 本日開発・修正すべき『具体的なFlutterの1画面、または1つのロジック』を厳選して決定し、エンジニアに {APP_DIR} 内のどのファイルをどう修正すべきか指示を出してください。
 """,
-    expected_output="本日の詳細な開発仕様指示書",
-    agent=dev_pm
-)
+        expected_output="本日の詳細な開発仕様指示書",
+        agent=dev_pm
+    )
 
-task2 = Task(
-    description=f"""PMの指示、および先述の仕様書・専門ナレッジの内容を基に、アプリに必要なDartコード等を正確に実装・修正してください。
+    task2 = Task(
+        description=f"""PMの指示、および先述の仕様書・専門ナレッジの内容を基に、アプリに必要なDartコード等を正確に実装・修正してください。
 
 ⚠️【出力形式：厳守】
 作成・修正するファイルごとに、以下の形式で出力してください。
@@ -246,12 +259,12 @@ task2 = Task(
 - 既存ファイルの修正でも、差分ではなく「ファイル全文」を出力すること。
 - コードの前後の説明文は最小限にすること。システムがこの形式を機械的に読み取り、実際のファイルとして書き出します。
 """,
-    expected_output="### FILE: 見出し＋コードブロック形式で出力された、実装または修正されたファイル全文一式",
-    agent=flutter_engineer
-)
+        expected_output="### FILE: 見出し＋コードブロック形式で出力された、実装または修正されたファイル全文一式",
+        agent=flutter_engineer
+    )
 
-task3 = Task(
-    description=f"""
+    task3 = Task(
+        description=f"""
 エンジニアが実装したコードをレビューし、仕様書や専門知識のロジック通りに作られているかチェックしてください。
 最後に、次回の出勤メンバーへの『明日の引き継ぎ事項』をまとめてください。
 
@@ -259,24 +272,24 @@ task3 = Task(
 本日のリアルな日付は【 {current_date} 】です。
 生成する「QA合格承認ログ」の承認日や、「明日への引き継ぎメモ」の日付には、過去の古いいかなるテンプレートの日付（2023年など）も決して使わず、必ず本日の日付【 {current_date} 】を正確に記載してください。
 """,
-    expected_output="本日の日付が正しく記載された、QA合格承認ログおよび明日への引き継ぎメモ",
-    agent=store_qa_specialist
-)
+        expected_output="本日の日付が正しく記載された、QA合格承認ログおよび明日への引き継ぎメモ",
+        agent=store_qa_specialist
+    )
 
-# 🌐 チーム結成と実行
-dev_crew = Crew(
-    agents=[dev_pm, flutter_engineer, store_qa_specialist],
-    tasks=[task1, task2, task3],
-    process=Process.sequential,
-    verbose=True,
-    max_rpm=4
-)
+    # 🌐 チーム結成
+    return Crew(
+        agents=[dev_pm, flutter_engineer, store_qa_specialist],
+        tasks=[task1, task2, task3],
+        process=Process.sequential,
+        verbose=True,
+        max_rpm=4
+    )
 
-print(f"\n📱 [ai-company] プロジェクト「{proj_config['project_title']}」の自律開発を開始します。")
 
-try:
+def run_and_save(model_name):
+    dev_crew = build_crew(model_name)
     result = dev_crew.kickoff()
-    
+
     # 成果（本日の開発日報）の保存
     report_file = os.path.join(LOG_DIR, f"{current_date}_development_report.md")
     with open(report_file, "w", encoding="utf-8") as f:
@@ -300,12 +313,23 @@ try:
     for p in written_files:
         if p not in state.setdefault("completed_features", []):
             state["completed_features"].append(p)
-    
+
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=4)
 
     print(f"🎉 💾 [ai-company] 業務が正常に完了しました。成果物: {report_file}")
 
+
+print(f"\n📱 [ai-company] プロジェクト「{proj_config['project_title']}」の自律開発を開始します。")
+
+try:
+    run_and_save(PRIMARY_MODEL)
 except Exception as e:
-    print(f"\n🚨 [緊急停止] Major Error または API制限が発生しました。: {e}")
-    sys.exit(1)
+    print(f"\n⚠️ 主モデル {PRIMARY_MODEL} で失敗しました: {e}")
+    print(f"🔁 60秒待機して、予備モデル {FALLBACK_MODEL} で再実行します。")
+    time.sleep(60)
+    try:
+        run_and_save(FALLBACK_MODEL)
+    except Exception as e2:
+        print(f"\n🚨 [緊急停止] Major Error または API制限が発生しました。: {e2}")
+        sys.exit(1)
