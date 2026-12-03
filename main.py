@@ -322,14 +322,26 @@ def run_and_save(model_name):
 
 print(f"\n📱 [ai-company] プロジェクト「{proj_config['project_title']}」の自律開発を開始します。")
 
-try:
-    run_and_save(PRIMARY_MODEL)
-except Exception as e:
-    print(f"\n⚠️ 主モデル {PRIMARY_MODEL} で失敗しました: {e}")
-    print(f"🔁 60秒待機して、予備モデル {FALLBACK_MODEL} で再実行します。")
-    time.sleep(60)
+# 🔁 リトライ強化版 (2026-12-03 下書き・未適用): 503混雑の波が引くのを待って粘る。
+# 試行順: 3.8-flash → 3.8-flash → 3.6-flash → 3.6-flash、試行間は300秒(5分)待機。
+# 1回の失敗で即あきらめず、合計4試行・最大約15分の待機で抜ける確率を上げる。
+# 注意: 失敗がPMの最初のGemini呼び出し(早期503)の場合に有効。途中で進んでからの
+# 失敗で繰り返すと無料枠(1日20回)を多く使うので、その場合は連打せず様子を見ること。
+RETRY_MODELS = [PRIMARY_MODEL, PRIMARY_MODEL, FALLBACK_MODEL, FALLBACK_MODEL]
+RETRY_WAIT_SECONDS = 300
+last_error = None
+for attempt_no, model_name in enumerate(RETRY_MODELS, start=1):
     try:
-        run_and_save(FALLBACK_MODEL)
-    except Exception as e2:
-        print(f"\n🚨 [緊急停止] Major Error または API制限が発生しました。: {e2}")
-        sys.exit(1)
+        print(f"\n▶️ 試行 {attempt_no}/4: モデル {model_name} で実行します。")
+        run_and_save(model_name)
+        break
+    except Exception as e:
+        last_error = e
+        print(f"\n⚠️ 試行 {attempt_no}/4: モデル {model_name} で失敗しました: {e}")
+        if attempt_no < len(RETRY_MODELS):
+            next_model = RETRY_MODELS[attempt_no]
+            print(f"🔁 {RETRY_WAIT_SECONDS}秒待機して、次は {next_model} で再実行します。")
+            time.sleep(RETRY_WAIT_SECONDS)
+        else:
+            print(f"\n🚨 [緊急停止] Major Error または API制限が発生しました。: {last_error}")
+            sys.exit(1)
