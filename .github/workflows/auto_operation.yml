@@ -1,10 +1,10 @@
 name: 🤖 AI App Development Autonomous Operation (One-Shot)
 
 on:
-  # ⚠️ アプリ崩壊とAPI消費を防ぐため、定期自動スケジュールは一旦安全に停止します
-  # schedule:
-  #   - cron: '50 1,5,8 * * *'
-  
+  schedule:
+    # 金曜 13:30 JST（= 金曜 04:30 UTC）に自動実行する週1回の開発枠（2026-12-06 Felice承認の設計）。
+    # 日本時間の午後は米国が深夜に当たり、Geminiの混雑（503）が弱い時間帯。
+    - cron: '30 4 * * 5'
   workflow_dispatch: # 🎛️ これにより、Matsuiさんがいつでも手動で「1機能ずつ」安全に開発を指示できます
 
 permissions:
