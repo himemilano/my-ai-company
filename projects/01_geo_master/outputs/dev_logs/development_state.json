@@ -2,7 +2,18 @@
     "current_app": "地質調査技士試験対策アプリ",
     "status": "CODING_PHASE",
     "current_phase": "仕様書に基づく機能の順次実装フェーズ",
-    "completed_features": [],
+    "completed_features": [
+        "lib/screens/pump_calculator_screen.dart",
+        "lib/main.dart"
+    ],
     "next_target_screen": "未定",
-    "history": []
+    "history": [
+        {
+            "date": "2026-12-06",
+            "written_files": [
+                "lib/screens/pump_calculator_screen.dart",
+                "lib/main.dart"
+            ]
+        }
+    ]
 }
