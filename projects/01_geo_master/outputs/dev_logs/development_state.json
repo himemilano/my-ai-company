@@ -4,7 +4,11 @@
     "current_phase": "仕様書に基づく機能の順次実装フェーズ",
     "completed_features": [
         "lib/screens/pump_calculator_screen.dart",
-        "lib/main.dart"
+        "lib/main.dart",
+        "lib/features/calculator/models/calculation_params.dart",
+        "lib/features/calculator/services/drilling_calculation_service.dart",
+        "lib/features/common/widgets/technical_term_dialog.dart",
+        "lib/features/calculator/screens/pump_calculator_screen.dart"
     ],
     "next_target_screen": "未定",
     "history": [
@@ -13,6 +17,15 @@
             "written_files": [
                 "lib/screens/pump_calculator_screen.dart",
                 "lib/main.dart"
+            ]
+        },
+        {
+            "date": "2026-12-11",
+            "written_files": [
+                "lib/features/calculator/models/calculation_params.dart",
+                "lib/features/calculator/services/drilling_calculation_service.dart",
+                "lib/features/common/widgets/technical_term_dialog.dart",
+                "lib/features/calculator/screens/pump_calculator_screen.dart"
             ]
         }
     ]
