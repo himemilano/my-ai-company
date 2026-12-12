@@ -12,7 +12,9 @@
         "lib/features/drilling_theory/models/drilling_condition_model.dart",
         "lib/features/drilling_theory/services/drilling_evaluator.dart",
         "lib/features/drilling_theory/screens/drilling_condition_simulator_screen.dart",
-        "lib/features/home/screens/home_screen.dart"
+        "lib/features/home/screens/home_screen.dart",
+        "lib/features/calculator/domain/pump_calculator.dart",
+        "lib/features/calculator/presentation/pump_calculator_screen.dart"
     ],
     "next_target_screen": "未定",
     "history": [
@@ -39,6 +41,13 @@
                 "lib/features/drilling_theory/services/drilling_evaluator.dart",
                 "lib/features/drilling_theory/screens/drilling_condition_simulator_screen.dart",
                 "lib/features/home/screens/home_screen.dart"
+            ]
+        },
+        {
+            "date": "2026-12-12",
+            "written_files": [
+                "lib/features/calculator/domain/pump_calculator.dart",
+                "lib/features/calculator/presentation/pump_calculator_screen.dart"
             ]
         }
     ]
