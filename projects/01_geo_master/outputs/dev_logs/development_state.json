@@ -14,7 +14,11 @@
         "lib/features/drilling_theory/screens/drilling_condition_simulator_screen.dart",
         "lib/features/home/screens/home_screen.dart",
         "lib/features/calculator/domain/pump_calculator.dart",
-        "lib/features/calculator/presentation/pump_calculator_screen.dart"
+        "lib/features/calculator/presentation/pump_calculator_screen.dart",
+        "lib/features/quiz/models/glossary_term.dart",
+        "lib/features/quiz/widgets/term_detail_bottom_sheet.dart",
+        "lib/features/quiz/widgets/interactive_explorable_text.dart",
+        "lib/features/quiz/screens/quiz_play_screen.dart"
     ],
     "next_target_screen": "未定",
     "history": [
@@ -48,6 +52,15 @@
             "written_files": [
                 "lib/features/calculator/domain/pump_calculator.dart",
                 "lib/features/calculator/presentation/pump_calculator_screen.dart"
+            ]
+        },
+        {
+            "date": "2026-12-14",
+            "written_files": [
+                "lib/features/quiz/models/glossary_term.dart",
+                "lib/features/quiz/widgets/term_detail_bottom_sheet.dart",
+                "lib/features/quiz/widgets/interactive_explorable_text.dart",
+                "lib/features/quiz/screens/quiz_play_screen.dart"
             ]
         }
     ]
