@@ -19,7 +19,9 @@
         "lib/features/quiz/widgets/term_detail_bottom_sheet.dart",
         "lib/features/quiz/widgets/interactive_explorable_text.dart",
         "lib/features/quiz/screens/quiz_play_screen.dart",
-        "lib/screens/pump_power_calculator_screen.dart"
+        "lib/screens/pump_power_calculator_screen.dart",
+        "lib/features/tools/domain/pump_power_calculator.dart",
+        "lib/features/tools/presentation/pump_calculator_screen.dart"
     ],
     "next_target_screen": "未定",
     "history": [
@@ -68,6 +70,13 @@
             "date": "2026-12-18",
             "written_files": [
                 "lib/screens/pump_power_calculator_screen.dart"
+            ]
+        },
+        {
+            "date": "2026-12-25",
+            "written_files": [
+                "lib/features/tools/domain/pump_power_calculator.dart",
+                "lib/features/tools/presentation/pump_calculator_screen.dart"
             ]
         }
     ]
